@@ -33,6 +33,7 @@ EMQX Cloud 使用公開 CA 時，`MQTT_CA_CERT_PATH` 可保留空白，Python �
 ## 啟動後端
 
 ```powershell
+.\.venv-articles\Scripts\python.exe -m uvicorn app.main:app --reload
 
 ```
 

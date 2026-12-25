@@ -17,6 +17,7 @@ export default function RegisterPage() {
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
     const [confirmPassword, setConfirmPassword] = useState('')
+    const [isPasswordVisible, setIsPasswordVisible] = useState(false)
     const [errorMessage, setErrorMessage] = useState<string | null>(null)
     const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -72,7 +73,7 @@ export default function RegisterPage() {
 
                 <input 
                     id="register-password" 
-                    type="password" 
+                    type={isPasswordVisible ? 'text' : 'password'}
                     autoComplete="new-password" 
                     minLength={12} 
                     required 
@@ -89,7 +90,7 @@ export default function RegisterPage() {
 
                 <input 
                     id="register-confirm-password" 
-                    type="password" 
+                    type={isPasswordVisible ? 'text' : 'password'}
                     autoComplete="new-password" 
                     minLength={12} 
                     required 
@@ -99,6 +100,15 @@ export default function RegisterPage() {
                             text-[var(--page-foreground)] outline-none 
                             focus:border-white focus:ring-2 focus:ring-white/40" 
                 />
+
+                <label className="mt-3 flex w-fit cursor-pointer items-center gap-2 text-sm font-bold">
+                    <input
+                        type="checkbox"
+                        checked={isPasswordVisible}
+                        onChange={(event) => setIsPasswordVisible(event.target.checked)}
+                    />
+                    顯示密碼
+                </label>
 
                 {errorMessage && 
                     <p role="alert" className="mt-4 rounded-xl bg-red-950/25 px-4 py-3 text-sm font-bold">

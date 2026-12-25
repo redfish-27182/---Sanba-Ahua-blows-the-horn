@@ -43,8 +43,8 @@ def create_browser_session(user_id: int) -> str:
     )
     return session_token
 
-
 def get_current_user(session_token: str | None) -> CurrentUserResponse | None:
+    """取得目前登入的使用者資訊，若未登入則回傳 None。"""
     if not session_token:
         return None
     user = auth_repository.get_user_for_session(
@@ -55,6 +55,7 @@ def get_current_user(session_token: str | None) -> CurrentUserResponse | None:
 
 
 def revoke_browser_session(session_token: str | None) -> None:
+    """撤銷目前的登入 Session。"""
     if session_token:
         auth_repository.revoke_session(
             token_hash=hash_session_token(session_token),
@@ -63,4 +64,5 @@ def revoke_browser_session(session_token: str | None) -> None:
 
 
 def _as_current_user(user: User) -> CurrentUserResponse:
+    """將資料庫的 User 物件轉換為 CurrentUserResponse。"""
     return CurrentUserResponse.model_validate(user)

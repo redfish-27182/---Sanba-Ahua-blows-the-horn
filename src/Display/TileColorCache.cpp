@@ -1,5 +1,4 @@
 #include "Display/TileColorCache.h"
-
 #include "Config.h"
 
 #include <new>

@@ -31,7 +31,6 @@ void setup() {
     Serial.begin(115200);
 
     // --------------------1. 螢幕初始化 --------------------------//
-
     pinMode(TFT_BL, OUTPUT);
     digitalWrite(TFT_BL, HIGH);
     tft.init();
@@ -45,19 +44,16 @@ void setup() {
     else Serial.println("✅ SD 卡及系統字庫載入完成");
 
     // -------------------3. 初始化獨立觸控 SPI -------------------//
-
     touchSpi.begin(XPT2046_CLK, XPT2046_MISO, XPT2046_MOSI, XPT2046_CS);
     ts.begin(touchSpi);
     ts.setRotation(1);
 
     // -------------------4. 建立 FreeRTOS 隊列 -------------------//
-
     constexpr UBaseType_t inputQueueLength = 10; // FreeRTOS 隊列長度
     inputQueue = xQueueCreate(inputQueueLength, sizeof(InputEvent));
     const bool appQueuesReady = AppQueues_Create();
 
     // -------------------5. 啟動 TouchTask -------------------//
-
     if (inputQueue == nullptr) {
         Serial.println("Failed to create input queue.");
     } else {
@@ -68,12 +64,10 @@ void setup() {
     // -------------------6. WiFi 連線 (Exit 按鈕 + 逾時跳過) -----------------//
     WiFiManager wm;
     wm.setConnectTimeout(8);
-    
     SystemText_Draw(tft, "正在連線 WiFi...", "Connecting to saved WiFi...",10, 100, 300, 24,TFT_WHITE, true);
-    
     bool isConnected = wm.autoConnect();
 
-        // 如果沒連上已存的 WiFi，彈出對話框詢問使用者
+    // 如果沒連上已存的 WiFi，彈出對話框詢問使用者
     if (!isConnected) {
         Serial.println("⚠️ 無法連線至已儲存的 Wi-Fi");
 
@@ -93,7 +87,7 @@ void setup() {
             wm.setConfigPortalTimeout(60); // 60 秒逾時
             isConnected = wm.startConfigPortal("ESP32-Console");
 
-            // 🎯 如果在手機點了 Exit 或 60 秒沒配網成功
+            // 如果在手機點了 Exit 或 60 秒沒配網成功
             if (!isConnected) {
                 tft.fillScreen(TFT_BLACK);
                 SystemText_Draw(tft, "WiFi 設定取消或逾時\n正在進入離線模式...", "WiFi setup canceled or timed out.\nStarting offline...", 10, 10, 300, 60, TFT_RED);
@@ -103,7 +97,6 @@ void setup() {
             Serial.println("使用者選擇離線模式");
         }
     }
-
     tft.fillScreen(TFT_BLACK);
 
     // -------------------7. 啟動其他 Task -------------------//
