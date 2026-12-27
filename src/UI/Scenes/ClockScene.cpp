@@ -14,16 +14,21 @@ constexpr uint32_t CLOCK_REFRESH_MS = 1000;
 
 const char *const WEEKDAYS[] = {"SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"};
 const char *const MONTHS[] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
+
+uint32_t lvglTickGet() {
+    return millis();
+}
 }
 
 // 初始化 LVGL 顯示驅動與深色數位時鐘頁。
 // 輸出：bool，初始化是否成功。
 bool ClockScene::initialize() {
     lv_init();
+    lv_tick_set_cb(lvglTickGet);
 
-    constexpr size_t drawBufferPixels = SCREEN_WIDTH * DRAW_BUFFER_LINES;
-    drawBuffer = static_cast<lv_color_t *>(heap_caps_malloc(
-        drawBufferPixels * sizeof(lv_color_t),
+    constexpr size_t drawBufferBytes = SCREEN_WIDTH * DRAW_BUFFER_LINES * sizeof(uint16_t);
+    drawBuffer = static_cast<uint8_t *>(heap_caps_malloc(
+        drawBufferBytes,
         MALLOC_CAP_INTERNAL | MALLOC_CAP_DMA
     ));
     if (drawBuffer == nullptr) {
@@ -31,23 +36,26 @@ bool ClockScene::initialize() {
         return false;
     }
 
-    lv_disp_draw_buf_init(&lvDrawBuffer, drawBuffer, nullptr, drawBufferPixels);
-    lv_disp_drv_init(&lvDisplayDriver);
-    lvDisplayDriver.hor_res = SCREEN_WIDTH;
-    lvDisplayDriver.ver_res = SCREEN_HEIGHT;
-    lvDisplayDriver.draw_buf = &lvDrawBuffer;
-    lvDisplayDriver.flush_cb = flushCallback;
-    lvDisplayDriver.rounder_cb = rounderCallback;
-    lvDisplayDriver.user_data = this;
-    lvDisplay = lv_disp_drv_register(&lvDisplayDriver);
+    lvDisplay = lv_display_create(SCREEN_WIDTH, SCREEN_HEIGHT);
     if (lvDisplay == nullptr) {
         Serial.println("[ClockScene] LVGL display registration failed");
         heap_caps_free(drawBuffer);
         drawBuffer = nullptr;
         return false;
     }
+    lv_display_set_color_format(lvDisplay, LV_COLOR_FORMAT_RGB565);
+    lv_display_set_buffers(
+        lvDisplay,
+        drawBuffer,
+        nullptr,
+        static_cast<uint32_t>(drawBufferBytes),
+        LV_DISPLAY_RENDER_MODE_PARTIAL
+    );
+    lv_display_set_flush_cb(lvDisplay, flushCallback);
+    lv_display_set_user_data(lvDisplay, this);
+    lv_display_add_event_cb(lvDisplay, rounderCallback, LV_EVENT_INVALIDATE_AREA, nullptr);
 
-    lv_obj_t *screen = lv_scr_act();
+    lv_obj_t *screen = lv_screen_active();
     lv_obj_set_style_bg_color(screen, lv_color_hex(0x0A1322), LV_PART_MAIN);
     lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, LV_PART_MAIN);
     lv_obj_clear_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
@@ -78,8 +86,8 @@ bool ClockScene::initialize() {
     lv_obj_set_style_text_font(detailsLabel, &lv_font_montserrat_14, LV_PART_MAIN);
     lv_obj_align(detailsLabel, LV_ALIGN_CENTER, 0, 53);
 
-    lastTickMs = millis();
-    lastClockUpdateMs = lastTickMs - CLOCK_REFRESH_MS;
+    const uint32_t now = millis();
+    lastClockUpdateMs = now - CLOCK_REFRESH_MS;
     ready = true;
     updateClockText();
     lv_refr_now(lvDisplay);
@@ -92,8 +100,6 @@ void ClockScene::update() {
     if (!ready) return;
 
     const uint32_t now = millis();
-    lv_tick_inc(now - lastTickMs);
-    lastTickMs = now;
 
     if (static_cast<uint32_t>(now - lastClockUpdateMs) >= CLOCK_REFRESH_MS) {
         lastClockUpdateMs = now;
@@ -105,13 +111,13 @@ void ClockScene::update() {
 // 要求 LVGL 重畫目前時鐘頁。
 // 輸入：無。
 void ClockScene::redraw() {
-    if (ready) lv_obj_invalidate(lv_scr_act());
+    if (ready) lv_obj_invalidate(lv_screen_active());
 }
 
 // 將 LVGL 部分畫面同步送到 TFT，DMA 完成後再釋放 LVGL 緩衝區。
 // driver：LVGL 顯示驅動；area：更新範圍；colors：RGB565 像素資料。
-void ClockScene::flushCallback(lv_disp_drv_t *driver, const lv_area_t *area, lv_color_t *colors) {
-    auto *scene = static_cast<ClockScene *>(driver->user_data);
+void ClockScene::flushCallback(lv_display_t *display, const lv_area_t *area, uint8_t *pixels) {
+    auto *scene = static_cast<ClockScene *>(lv_display_get_user_data(display));
     const int width = area->x2 - area->x1 + 1;
     const int height = area->y2 - area->y1 + 1;
     scene->display.drawArea(
@@ -119,14 +125,17 @@ void ClockScene::flushCallback(lv_disp_drv_t *driver, const lv_area_t *area, lv_
         area->y1,
         width,
         height,
-        reinterpret_cast<uint16_t *>(colors)
+        reinterpret_cast<uint16_t *>(pixels)
     );
-    lv_disp_flush_ready(driver);
+    lv_display_flush_ready(display);
 }
 
 // 將 LVGL 更新區塊擴成全寬、4 行對齊，符合 RGB565 DMA 條帶傳輸條件。
 // driver：LVGL 顯示驅動；area：LVGL 即將刷新的範圍。
-void ClockScene::rounderCallback(lv_disp_drv_t *, lv_area_t *area) {
+void ClockScene::rounderCallback(lv_event_t *event) {
+    auto *area = lv_event_get_invalidated_area(event);
+    if (area == nullptr) return;
+
     area->x1 = 0;
     area->x2 = SCREEN_WIDTH - 1;
     area->y1 = static_cast<lv_coord_t>(area->y1 & ~static_cast<lv_coord_t>(3));

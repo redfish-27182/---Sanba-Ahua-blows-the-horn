@@ -25,17 +25,14 @@ private:
     static constexpr uint16_t DRAW_BUFFER_LINES = 20;
 
     DisplayDriver &display;
-    lv_color_t *drawBuffer = nullptr;
-    lv_disp_draw_buf_t lvDrawBuffer{};
-    lv_disp_drv_t lvDisplayDriver{};
-    lv_disp_t *lvDisplay = nullptr;
+    uint8_t *drawBuffer = nullptr;
+    lv_display_t *lvDisplay = nullptr;
     lv_obj_t *timeLabel = nullptr;
     lv_obj_t *detailsLabel = nullptr;
-    uint32_t lastTickMs = 0;
     uint32_t lastClockUpdateMs = 0;
     bool ready = false;
 
-    static void flushCallback(lv_disp_drv_t *driver, const lv_area_t *area, lv_color_t *colors);
-    static void rounderCallback(lv_disp_drv_t *driver, lv_area_t *area);
+    static void flushCallback(lv_display_t *display, const lv_area_t *area, uint8_t *pixels);
+    static void rounderCallback(lv_event_t *event);
     void updateClockText();
 };
