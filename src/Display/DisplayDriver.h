@@ -15,6 +15,10 @@ public:
     // y、height：int，畫面位置及高度；pixels：uint16_t*，畫面寬度的資料；
     void drawStrip(int y, int height, uint16_t *pixels);
 
+    // 傳送任意 RGB565 矩形；供 LVGL 部分畫面更新使用。
+    // x、y、width、height：int，矩形範圍；pixels：uint16_t*，連續像素資料；
+    void drawArea(int x, int y, int width, int height, uint16_t *pixels);
+
     // 初始化 TFT DMA；呼叫前必須停止所有共用 VSPI 的 SD 操作。
     // 輸出：bool，DMA 是否可用。
     bool enableDma();

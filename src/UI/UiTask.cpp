@@ -3,14 +3,18 @@
 #include "App/AppQueues.h"
 #include "Display/DisplayDriver.h"
 #include "EventTypes.h"
-#include "UI/SceneManager.h"
+#include "Network/MqttTask.h"
+#include "UI/Scenes/ClockScene.h"
 #include "UpdateManager/UpdateManager.h"
+
+#include <SD.h>
+#include <SPI.h>
 
 namespace {
 struct UiTaskContext { TFT_eSPI *tft; PromptDialog *dialog; };
 constexpr uint32_t UI_TASK_STACK_BYTES = 8192;
 
-// 執行畫面、觸控與 OTA 流程；對話框及 OTA 執行時遊戲自然暫停。
+// 執行 LVGL 時鐘、觸控事件與 OTA 流程。
 // parameter：void*，啟動時傳入的 UiTaskContext；無回傳值。
 void uiTask(void *parameter) {
     
@@ -18,10 +22,18 @@ void uiTask(void *parameter) {
     const UiTaskContext context = *static_cast<UiTaskContext *>(parameter);
     delete static_cast<UiTaskContext *>(parameter);
     DisplayDriver display(*context.tft);
-    SceneManager scenes(display);
-    scenes.startGame();
+    SD.end();
+    SPI.end();
+    display.enableDma();
+
+    ClockScene clock(display);
+    const bool clockReady = clock.initialize();
+    if (!clockReady) {
+        display.showMessage("Clock UI initialization failed.");
+    }
+    MqttTask_RequestBootWifiScan();
     
-    // 載入期間累積的觸控不應觸發遊戲。
+    // 清除時鐘頁啟動前累積的觸控事件；此 MVP 暫不提供時鐘操作。
     InputEvent input{};
     while (inputQueue && xQueueReceive(inputQueue, &input, 0) == pdTRUE) {}
     for (;;) {
@@ -34,24 +46,22 @@ void uiTask(void *parameter) {
             if (event.type == UiEventType::FIRMWARE_UPDATE) {
                 if (UpdateManager_Handle(event.firmware, *context.tft, *context.dialog)) {
                     while (inputQueue && xQueueReceive(inputQueue, &input, 0) == pdTRUE) {}
-                    scenes.redraw();
+                    if (clockReady) clock.redraw();
+                    else display.showMessage("Clock UI initialization failed.");
                 }
-            } else if (event.type == UiEventType::WEATHER_UPDATED) {
-                scenes.setWeather(event.weather);
             }
         }
-        // 有界處理事件，避免快速觸控造成畫面完全無法更新。
+        // 有界清空觸控事件，避免無操作時 Queue 填滿。
         for (int i = 0; inputQueue && i < 10 && xQueueReceive(inputQueue, &input, 0) == pdTRUE; ++i) {
-            scenes.handleInput(input);
+            // 時鐘頁目前為唯讀畫面。
         }
-        scenes.update();
+        if (clockReady) clock.update();
         vTaskDelay(pdMS_TO_TICKS(10));
     }
 }
 }
 
 // 啟動包含遊戲與 OTA 流程的 UI Task。
-// tft：TFT_eSPI&，螢幕；dialog：PromptDialog&，提示視窗；priority：UBaseType_t，優先權；core：BaseType_t，核心。
 void UiTask_Start(
     TFT_eSPI &tft, 
     PromptDialog &dialog, 

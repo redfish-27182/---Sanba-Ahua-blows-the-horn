@@ -19,6 +19,25 @@ void DisplayDriver::drawStrip(int y, int height, uint16_t *pixels) {
     tft.pushImage(0, y, SCREEN_WIDTH, height, pixels);
 }
 
+// 同步傳送任意 RGB565 矩形，確保 LVGL 可在回呼完成後重用緩衝區。
+// x、y、width、height：int，矩形範圍；pixels：uint16_t*，連續像素資料。
+void DisplayDriver::drawArea(int x, int y, int width, int height, uint16_t *pixels) {
+    if (pixels == nullptr || width <= 0 || height <= 0 ||
+        x < 0 || y < 0 || x + width > SCREEN_WIDTH || y + height > SCREEN_HEIGHT) {
+        return;
+    }
+
+    tft.setSwapBytes(true);
+    tft.startWrite();
+    if (dmaEnabled) {
+        tft.pushImageDMA(x, y, width, height, pixels);
+        tft.dmaWait();
+    } else {
+        tft.pushImage(x, y, width, height, pixels);
+    }
+    tft.endWrite();
+}
+
 // 初始化 TFT DMA，呼叫前必須先釋放與 SD 共用的 VSPI bus。
 // 輸出：bool，初始化是否成功。
 bool DisplayDriver::enableDma() {
